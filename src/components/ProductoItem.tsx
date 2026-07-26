@@ -6,7 +6,6 @@ import type { Producto } from '../types';
 
 interface ProductoItemProps {
   producto: Producto;
-  uid: string | null;
   disabled?: boolean;
   onSave: (producto: Producto, isNew: boolean) => Promise<boolean>;
   onDelete: (id: string) => Promise<void>;
@@ -27,7 +26,6 @@ const crearDraft = (producto: Producto): Producto => ({
 
 export default function ProductoItem({
   producto,
-  uid,
   disabled = false,
   onSave,
   onDelete,
@@ -51,6 +49,8 @@ export default function ProductoItem({
   };
 
   useEffect(() => {
+    // actualizar borrador cuando cambian las props
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setDraft(crearDraft(producto));
     if (isNew) {
       setIsEditing(true);

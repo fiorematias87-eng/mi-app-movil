@@ -6,7 +6,6 @@ type ConfigTableName = 'shop_config' | 'configuracion';
 type ProductoInsert = Database['public']['Tables']['productos']['Insert'];
 type ProductoUpdate = Database['public']['Tables']['productos']['Update'];
 type ShopConfigInsert = Database['public']['Tables']['shop_config']['Insert'];
-type ShopConfigUpdate = Database['public']['Tables']['shop_config']['Update'];
 
 type ConfigRowShape = {
   negocio_id?: string;

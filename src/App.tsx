@@ -24,18 +24,13 @@ function AppContent() {
   useEffect(() => {
     if (negocioLoading || tenantNotFound || error || !negocioId) return;
 
-    let unsubscribe: (() => void) | undefined;
-
-    setProductosLoading(true);
-
-    unsubscribe = suscribirProductos((data) => {
+    const unsubscribe = suscribirProductos((data) => {
       setProductosState(data.productos);
       setInfoLocalState(data.infoLocal ?? null);
       setCategoriasState(data.categorias);
       setProductosLoading(false);
     }, negocioId);
-
-    return () => unsubscribe?.();
+    return unsubscribe;
   }, [negocioId, negocioLoading, error, tenantNotFound]);
 
   if (negocioLoading) return <EsqueletoCarga />;

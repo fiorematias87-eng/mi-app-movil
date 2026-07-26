@@ -193,7 +193,7 @@ export default function AdminPanel({
     return () => {
       activo = false;
     };
-  }, [negocioId]);
+  }, [negocioId, negocioIdFromContext, onInitialized]);
 
   useEffect(() => {
     console.log('AdminPanel montado', {
@@ -205,7 +205,7 @@ export default function AdminPanel({
     if (!infoLocal) {
       console.warn('AdminPanel: infoLocal es null o undefined al montar el componente');
     }
-  }, []);
+  }, [infoLocal, productos.length, categorias.length]);
 
   const getCacheBustedUrl = (url?: string) => {
     if (!url) return '';
