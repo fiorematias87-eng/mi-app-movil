@@ -50,19 +50,31 @@ export const getNegocioBySubdominio = async (
 
   console.log('[tenant.service] querying negocios with subdominio:', normalizedSubdominio);
 
-  const { data, error } = await supabase
-    .from('negocios')
-    .select('id, nombre, subdominio')
-    .eq('subdominio', normalizedSubdominio)
-    .maybeSingle<NegocioRecord>();
+  try {
+    const { data, error } = await supabase
+      .from('negocios')
+      .select('id, nombre, subdominio')
+      .eq('subdominio', normalizedSubdominio)
+      .maybeSingle<NegocioRecord>();
 
-  console.log('[tenant.service] Supabase response for negocios:', { data, error });
+    console.log('[tenant.service] Supabase response for negocios:', { data, error });
 
-  if (error) {
-    throw new Error('No se pudo consultar el negocio asociado al subdominio.');
+    if (error) {
+      const status = (error as any).status ?? null;
+      if (status === 401) {
+        console.error('[tenant.service] Unauthorized (401) fetching negocios', error);
+        throw new Error('Acceso no autorizado a Supabase (401). Verifica VITE_SUPABASE_ANON_KEY en Render.');
+      }
+
+      throw new Error('No se pudo consultar el negocio asociado al subdominio.');
+    }
+
+    return data ?? null;
+  } catch (err) {
+    console.error('[tenant.service] Error al consultar negocios:', err);
+    // Re-lanzar para que el contexto lo capture y presente un mensaje útil en UI
+    throw err instanceof Error ? err : new Error('Error desconocido al consultar el negocio.');
   }
-
-  return data ?? null;
 };
 
 export const getConfiguracion = async (
