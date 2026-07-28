@@ -4,6 +4,49 @@
 -- Extension for gen_random_uuid()
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
+-- Table: perfiles
+CREATE TABLE IF NOT EXISTS public.perfiles (
+  id text PRIMARY KEY,
+  negocio_id text,
+  rol text
+);
+
+-- Table: negocios
+CREATE TABLE IF NOT EXISTS public.negocios (
+  id text PRIMARY KEY,
+  nombre text NOT NULL,
+  subdominio text NOT NULL UNIQUE,
+  activo boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_negocios_subdominio ON public.negocios (subdominio);
+
+ALTER TABLE public.negocios ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY negocios_public_select ON public.negocios
+  FOR SELECT USING (true);
+
+CREATE POLICY negocios_admins_manage ON public.negocios
+  FOR ALL
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.perfiles p
+      WHERE p.id = auth.uid() AND p.rol = 'admin'
+    )
+  )
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM public.perfiles p
+      WHERE p.id = auth.uid() AND p.rol = 'admin'
+    )
+  );
+
+INSERT INTO public.negocios (id, nombre, subdominio, activo)
+VALUES ('demo-tenant', 'Negocio Demo', 'apppedidosnuevolocal', true)
+ON CONFLICT (subdominio) DO NOTHING;
+
 -- Table: productos
 CREATE TABLE IF NOT EXISTS public.productos (
   id text PRIMARY KEY,
@@ -44,13 +87,6 @@ CREATE TABLE IF NOT EXISTS public.pedidos (
   cliente_nombre text,
   cliente_telefono text,
   created_at timestamptz NOT NULL DEFAULT now()
-);
-
--- Table: perfiles
-CREATE TABLE IF NOT EXISTS public.perfiles (
-  id text PRIMARY KEY,
-  negocio_id text,
-  rol text
 );
 
 -- Indexes

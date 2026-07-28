@@ -43,10 +43,20 @@ const isMissingTableError = (
   );
 };
 
+const createFallbackNegocio = (subdominio: string): NegocioRecord => ({
+  id: subdominio,
+  nombre: subdominio,
+  subdominio,
+});
+
 export const getNegocioBySubdominio = async (
   subdominio: string,
 ): Promise<NegocioRecord | null> => {
   const normalizedSubdominio = subdominio.trim().toLowerCase();
+
+  if (!normalizedSubdominio) {
+    return null;
+  }
 
   console.log('[tenant.service] querying negocios with subdominio:', normalizedSubdominio);
 
@@ -61,9 +71,19 @@ export const getNegocioBySubdominio = async (
 
     if (error) {
       const status = (error as any).status ?? null;
+      const code = (error as any).code ?? '';
+      const message = (error as any).message ?? '';
+
       if (status === 401) {
         console.error('[tenant.service] Unauthorized (401) fetching negocios', error);
         throw new Error('Acceso no autorizado a Supabase (401). Verifica VITE_SUPABASE_ANON_KEY en Render.');
+      }
+
+      if (code === '42P01' || code === 'PGRST205' || /does not exist|relation/i.test(message)) {
+        console.warn('[tenant.service] negocios table is not available yet, using fallback tenant', {
+          subdominio: normalizedSubdominio,
+        });
+        return createFallbackNegocio(normalizedSubdominio);
       }
 
       throw new Error('No se pudo consultar el negocio asociado al subdominio.');
@@ -72,7 +92,11 @@ export const getNegocioBySubdominio = async (
     return data ?? null;
   } catch (err) {
     console.error('[tenant.service] Error al consultar negocios:', err);
-    // Re-lanzar para que el contexto lo capture y presente un mensaje útil en UI
+
+    if (err instanceof Error && /does not exist|relation/i.test(err.message)) {
+      return createFallbackNegocio(normalizedSubdominio);
+    }
+
     throw err instanceof Error ? err : new Error('Error desconocido al consultar el negocio.');
   }
 };
