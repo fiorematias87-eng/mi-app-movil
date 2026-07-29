@@ -529,6 +529,5 @@ export const subscribeShopConfigData = (callback: (data: ShopConfigData) => void
   };
 };
 
-export const guardarProductosEnFirebase = saveCatalogData;
 export const verificarSuscripcion = isAdminSessionActive;
 export const suscribirProductos = subscribeShopConfigData;

@@ -724,7 +724,7 @@ export default function HomeCliente({ productos, infoLocal, categorias }: HomeCl
             <div className="rounded-2xl border border-neutral-700/40 bg-neutral-800/70 p-4 space-y-3">
               <div>
                 <h2 className="text-xl font-black text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 to-amber-500">🔐 Acceso administrativo</h2>
-                <p className="text-[11px] text-neutral-400 mt-1">Ingresá tu correo y contraseña de Firebase para administrar la tienda.</p>
+                <p className="text-[11px] text-neutral-400 mt-1">Ingresá tu correo y contraseña de administrador para acceder al panel de la tienda.</p>
               </div>
               <form onSubmit={iniciarSesionAdmin} className="space-y-2">
                 <input type="email" placeholder="Correo del administrador" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} className="w-full bg-neutral-900 border border-neutral-700 rounded-xl py-2.5 px-3 text-xs text-white" required />

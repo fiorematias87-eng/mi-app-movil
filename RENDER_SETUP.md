@@ -12,9 +12,16 @@ VITE_CLOUDINARY_CLOUD_NAME=tu_cloud_name
 VITE_CLOUDINARY_UPLOAD_PRESET=tu_upload_preset
 ```
 
+Para desarrollo local, puedes definir también:
+
+```env
+VITE_DEFAULT_SUBDOMAIN=mi-subdominio-local
+```
+
 Importante:
 - Todas las variables expuestas al cliente deben empezar con `VITE_`.
 - `VITE_BASE_DOMAIN` se usa para detectar subdominios y resolver el tenant correcto.
+- En `localhost` o `127.0.0.1`, la app usará `VITE_DEFAULT_SUBDOMAIN` si está definida; de lo contrario, usa `apppedidosnuevolocal`.
 
 ## 2. Reglas de desplegar en Render
 

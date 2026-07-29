@@ -45,6 +45,16 @@ const getEnvBaseDomain = (): string => {
   return normalizeHostname(envBaseDomain);
 };
 
+const getDefaultSubdomain = (): string => {
+  const envDefaultSubdomain =
+    typeof import.meta !== 'undefined' && import.meta.env
+      ? import.meta.env.VITE_DEFAULT_SUBDOMAIN ??
+        ''
+      : '';
+
+  return normalizeSubdomain(envDefaultSubdomain) ?? DEFAULT_SUBDOMAIN;
+};
+
 export const getRootBaseDomain = (): string => {
   return getEnvBaseDomain();
 };
@@ -60,7 +70,7 @@ export const extractSubdomainFromHostname = (
   }
 
   if (isLoopbackOrIp(normalizedHost)) {
-    return DEFAULT_SUBDOMAIN;
+    return getDefaultSubdomain();
   }
 
   const normalizedBase = normalizeHostname(baseDomain ?? '');
