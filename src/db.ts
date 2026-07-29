@@ -64,6 +64,20 @@ export interface ShopConfigData {
   categorias: string[];
 }
 
+type RealtimeCallback = (data: ShopConfigData) => void;
+
+type RealtimeSubscriptionEntry = {
+  callbacks: Set<RealtimeCallback>;
+  latestConfig: Partial<ShopConfigData> | undefined;
+  latestProductos: Producto[];
+  productosChannel: ReturnType<typeof supabase.channel> | null;
+  configChannel: ReturnType<typeof supabase.channel> | null;
+  pollTimer: number | null;
+  initialized: boolean;
+};
+
+const subscriptionRegistry = new Map<string, RealtimeSubscriptionEntry>();
+
 export const infoLocalPorDefecto: InfoLocal = {
   nombre: 'Mi Local',
   descripcion: 'Delicias caseras y atención rápida',
@@ -397,30 +411,104 @@ export const subscribeShopConfigData = (callback: (data: ShopConfigData) => void
     return () => undefined;
   }
 
-  let latestConfig: Partial<ShopConfigData> | undefined = undefined;
-  let latestProductos: Producto[] = [];
+  const tenantKey = (negocioId ?? 'global').trim() || 'global';
+  const existing = subscriptionRegistry.get(tenantKey);
 
-  const emitir = () => {
-    const merged: ShopConfigData = {
-      infoLocal: { ...infoLocalPorDefecto, ...(latestConfig?.infoLocal ?? {}) },
-      productos: latestProductos,
-      categorias: Array.isArray(latestConfig?.categorias) && latestConfig!.categorias.length ? latestConfig!.categorias : categoriesPorDefecto,
+  if (existing) {
+    existing.callbacks.add(callback);
+    if (existing.initialized) {
+      const snapshot = {
+        infoLocal: { ...infoLocalPorDefecto, ...(existing.latestConfig?.infoLocal ?? {}) },
+        productos: existing.latestProductos,
+        categorias: Array.isArray(existing.latestConfig?.categorias) && existing.latestConfig!.categorias.length
+          ? existing.latestConfig!.categorias
+          : categoriesPorDefecto,
+      };
+      callback(snapshot);
+    }
+
+    return () => {
+      existing.callbacks.delete(callback);
+      if (existing.callbacks.size === 0) {
+        if (existing.productosChannel) {
+          try {
+            void supabase.removeChannel(existing.productosChannel);
+          } catch {
+            // ignore
+          }
+        }
+        if (existing.configChannel) {
+          try {
+            void supabase.removeChannel(existing.configChannel);
+          } catch {
+            // ignore
+          }
+        }
+        if (existing.pollTimer !== null && typeof window !== 'undefined') {
+          window.clearInterval(existing.pollTimer);
+        }
+        subscriptionRegistry.delete(tenantKey);
+      }
     };
-    callback(merged);
+  }
+
+  const entry: RealtimeSubscriptionEntry = {
+    callbacks: new Set([callback]),
+    latestConfig: undefined,
+    latestProductos: [],
+    productosChannel: null,
+    configChannel: null,
+    pollTimer: null,
+    initialized: false,
   };
 
-  void getShopConfigData(negocioId)
-    .then((data) => {
-      latestConfig = { infoLocal: data.infoLocal, categorias: data.categorias };
-      latestProductos = data.productos;
-      emitir();
-    })
-    .catch((error) => {
-      console.warn('Error cargando datos iniciales de Supabase:', error);
-    });
+  const emitir = () => {
+    const snapshot: ShopConfigData = {
+      infoLocal: { ...infoLocalPorDefecto, ...(entry.latestConfig?.infoLocal ?? {}) },
+      productos: entry.latestProductos,
+      categorias: Array.isArray(entry.latestConfig?.categorias) && entry.latestConfig!.categorias.length
+        ? entry.latestConfig!.categorias
+        : categoriesPorDefecto,
+    };
 
-  const productosChannel = supabase
-    .channel('realtime_productos')
+    entry.callbacks.forEach((listener) => listener(snapshot));
+  };
+
+  const syncFromRemote = () => {
+    void getShopConfigData(negocioId)
+      .then((data) => {
+        entry.latestConfig = { infoLocal: data.infoLocal, categorias: data.categorias };
+        entry.latestProductos = data.productos;
+        entry.initialized = true;
+        emitir();
+      })
+      .catch((error) => {
+        console.warn('Error cargando datos iniciales de Supabase:', error);
+      });
+  };
+
+  const startPolling = () => {
+    if (typeof window === 'undefined' || entry.pollTimer !== null) {
+      return;
+    }
+
+    entry.pollTimer = window.setInterval(() => {
+      void getShopConfigData(negocioId)
+        .then((data) => {
+          entry.latestConfig = { infoLocal: data.infoLocal, categorias: data.categorias };
+          entry.latestProductos = data.productos;
+          entry.initialized = true;
+          emitir();
+        })
+        .catch(() => undefined);
+    }, 5000);
+  };
+
+  subscriptionRegistry.set(tenantKey, entry);
+  syncFromRemote();
+
+  entry.productosChannel = supabase
+    .channel(`realtime_productos_${tenantKey}`)
     .on(
       'postgres_changes',
       {
@@ -436,23 +524,27 @@ export const subscribeShopConfigData = (callback: (data: ShopConfigData) => void
 
         if (eventType === 'INSERT' || eventType === 'UPDATE') {
           if (newRow?.id) {
-            latestProductos = latestProductos
+            entry.latestProductos = entry.latestProductos
               .filter((p) => p.id !== newRow.id)
               .concat(mapProductoRow(newRow as Record<string, unknown>));
           }
         } else if (eventType === 'DELETE') {
           if (oldRow?.id) {
-            latestProductos = latestProductos.filter((p) => p.id !== oldRow.id);
+            entry.latestProductos = entry.latestProductos.filter((p) => p.id !== oldRow.id);
           }
         }
 
         emitir();
       },
     )
-    .subscribe();
+    .subscribe((status) => {
+      if (status !== 'SUBSCRIBED') {
+        startPolling();
+      }
+    });
 
-  const configChannel = supabase
-    .channel('realtime_shop_config')
+  entry.configChannel = supabase
+    .channel(`realtime_shop_config_${tenantKey}`)
     .on(
       'postgres_changes',
       {
@@ -466,18 +558,18 @@ export const subscribeShopConfigData = (callback: (data: ShopConfigData) => void
         const oldRow = payload.old as { info_local?: Partial<InfoLocal>; categorias?: string[] } | undefined;
 
         if (payload.eventType === 'DELETE' && oldRow) {
-          latestConfig = {
-            infoLocal: oldRow.info_local ?? latestConfig?.infoLocal ?? undefined,
-            categorias: Array.isArray(oldRow.categorias) ? oldRow.categorias : latestConfig?.categorias ?? categoriesPorDefecto,
+          entry.latestConfig = {
+            infoLocal: oldRow.info_local ?? entry.latestConfig?.infoLocal ?? undefined,
+            categorias: Array.isArray(oldRow.categorias) ? oldRow.categorias : entry.latestConfig?.categorias ?? categoriesPorDefecto,
           };
           emitir();
           return;
         }
 
         if (newRow) {
-          latestConfig = {
-            infoLocal: newRow.info_local ?? latestConfig?.infoLocal ?? undefined,
-            categorias: Array.isArray(newRow.categorias) ? newRow.categorias : latestConfig?.categorias ?? categoriesPorDefecto,
+          entry.latestConfig = {
+            infoLocal: newRow.info_local ?? entry.latestConfig?.infoLocal ?? undefined,
+            categorias: Array.isArray(newRow.categorias) ? newRow.categorias : entry.latestConfig?.categorias ?? categoriesPorDefecto,
           };
           emitir();
         }
@@ -496,35 +588,50 @@ export const subscribeShopConfigData = (callback: (data: ShopConfigData) => void
         const oldRow = payload.old as { info_local?: Partial<InfoLocal>; categorias?: string[] } | undefined;
 
         if (payload.eventType === 'DELETE' && oldRow) {
-          latestConfig = {
-            infoLocal: oldRow.info_local ?? latestConfig?.infoLocal ?? undefined,
-            categorias: Array.isArray(oldRow.categorias) ? oldRow.categorias : latestConfig?.categorias ?? categoriesPorDefecto,
+          entry.latestConfig = {
+            infoLocal: oldRow.info_local ?? entry.latestConfig?.infoLocal ?? undefined,
+            categorias: Array.isArray(oldRow.categorias) ? oldRow.categorias : entry.latestConfig?.categorias ?? categoriesPorDefecto,
           };
           emitir();
           return;
         }
 
         if (newRow) {
-          latestConfig = {
-            infoLocal: newRow.info_local ?? latestConfig?.infoLocal ?? undefined,
-            categorias: Array.isArray(newRow.categorias) ? newRow.categorias : latestConfig?.categorias ?? categoriesPorDefecto,
+          entry.latestConfig = {
+            infoLocal: newRow.info_local ?? entry.latestConfig?.infoLocal ?? undefined,
+            categorias: Array.isArray(newRow.categorias) ? newRow.categorias : entry.latestConfig?.categorias ?? categoriesPorDefecto,
           };
           emitir();
         }
       },
     )
-    .subscribe();
+    .subscribe((status) => {
+      if (status !== 'SUBSCRIBED') {
+        startPolling();
+      }
+    });
 
   return () => {
-    try {
-      void supabase.removeChannel(productosChannel);
-    } catch {
-      // ignore
-    }
-    try {
-      void supabase.removeChannel(configChannel);
-    } catch {
-      // ignore
+    entry.callbacks.delete(callback);
+    if (entry.callbacks.size === 0) {
+      if (entry.productosChannel) {
+        try {
+          void supabase.removeChannel(entry.productosChannel);
+        } catch {
+          // ignore
+        }
+      }
+      if (entry.configChannel) {
+        try {
+          void supabase.removeChannel(entry.configChannel);
+        } catch {
+          // ignore
+        }
+      }
+      if (entry.pollTimer !== null && typeof window !== 'undefined') {
+        window.clearInterval(entry.pollTimer);
+      }
+      subscriptionRegistry.delete(tenantKey);
     }
   };
 };

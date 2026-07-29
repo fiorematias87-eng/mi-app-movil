@@ -22,6 +22,8 @@ function AppContent() {
   const [categoriasState, setCategoriasState] = useState<string[]>([]);
 
   useEffect(() => {
+    setProductosLoading(true);
+
     if (negocioLoading || tenantNotFound || error || !negocioId) return;
 
     const unsubscribe = suscribirProductos((data) => {
@@ -30,6 +32,7 @@ function AppContent() {
       setCategoriasState(data.categorias);
       setProductosLoading(false);
     }, negocioId);
+
     return unsubscribe;
   }, [negocioId, negocioLoading, error, tenantNotFound]);
 
