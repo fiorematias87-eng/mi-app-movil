@@ -8,6 +8,7 @@ export interface InfoLocal {
   avatarUrl: string;
   cbuCvu: string;
   alias: string;
+  titularCuenta: string;
   instagram?: string;
   facebook?: string;
 }

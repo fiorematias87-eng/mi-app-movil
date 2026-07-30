@@ -146,6 +146,10 @@ export default function HomeCliente({ productos, infoLocal, categorias }: HomeCl
     avatarUrl: configuracion?.avatarUrl ?? '',
     cbuCvu: configuracion?.cbuCvu ?? '',
     alias: configuracion?.alias ?? '',
+    titularCuenta: (configuracion?.titularCuenta as string | undefined)
+      ?? (configuracion?.titular as string | undefined)
+      ?? (configuracion?.titular_cuenta as string | undefined)
+      ?? '',
     instagram: configuracion?.instagram ?? '',
     facebook: configuracion?.facebook ?? '',
   };
@@ -619,7 +623,9 @@ export default function HomeCliente({ productos, infoLocal, categorias }: HomeCl
                 ) : (
                   <div className="bg-neutral-900/80 p-3 rounded-xl text-xs text-neutral-300">
                     <p className="font-bold text-yellow-500">Datos de transferencia:</p>
-                    <p>Alias: {infoLocalValues.alias}</p><p>CVU: {infoLocalValues.cbuCvu}</p>
+                    <p>Alias: {infoLocalValues.alias}</p>
+                    <p>CVU: {infoLocalValues.cbuCvu}</p>
+                    <p>Titular: {infoLocalValues.titularCuenta || 'No informado'}</p>
                   </div>
                 )}
               </div>

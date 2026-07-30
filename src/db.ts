@@ -88,6 +88,7 @@ export const infoLocalPorDefecto: InfoLocal = {
   avatarUrl: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=400&q=80',
   cbuCvu: '0000003100000000000000',
   alias: 'mi.local',
+  titularCuenta: 'Mi Local',
   instagram: '',
   facebook: '',
 };
@@ -181,6 +182,31 @@ const isMissingTableError = (error: { code?: string; message?: string } | null):
   return code === '42P01' || code === 'PGRST205' || /does not exist|relation/i.test(message);
 };
 
+const normalizeInfoLocal = (
+  value?: Partial<InfoLocal> | Record<string, unknown> | null,
+): Partial<InfoLocal> | undefined => {
+  if (!value) {
+    return undefined;
+  }
+
+  const rawValue = value as Record<string, unknown>;
+  const titularCuenta =
+    typeof rawValue.titularCuenta === 'string'
+      ? rawValue.titularCuenta
+      : typeof rawValue.titular === 'string'
+        ? rawValue.titular
+        : typeof rawValue.titular_cuenta === 'string'
+          ? rawValue.titular_cuenta
+          : '';
+
+  return {
+    ...(value as Partial<InfoLocal>),
+    titularCuenta,
+    titular: titularCuenta,
+    titular_cuenta: titularCuenta,
+  } as Partial<InfoLocal>;
+};
+
 const readConfigForTenant = async (
   tableName: ConfigTableName,
   negocioId?: string,
@@ -197,7 +223,12 @@ const readConfigForTenant = async (
 const saveConfigForTenant = async (payload: ConfigPayload, negocioId?: string) => {
   const tenantId = ensureNegocioId(negocioId);
 
-  const configPayload: ConfigPayload = { ...payload, negocio_id: tenantId };
+  const normalizedInfoLocal = normalizeInfoLocal(payload.info_local as Partial<InfoLocal> | undefined);
+  const configPayload: ConfigPayload = {
+    ...payload,
+    info_local: normalizedInfoLocal,
+    negocio_id: tenantId,
+  };
 
   for (const tableName of CONFIG_TABLES) {
     const upsertQuery = supabase.from(tableName as keyof Database['public']['Tables']) as unknown as UpsertTenantQuery;
@@ -222,7 +253,7 @@ export const getShopConfigData = async (negocioId?: string): Promise<ShopConfigD
 
     if (!response.error && response.data) {
       const rawConfig = response.data as Record<string, unknown>;
-      const nextInfoLocal = rawConfig['info_local'] as Partial<InfoLocal> | undefined;
+      const nextInfoLocal = normalizeInfoLocal(rawConfig['info_local'] as Partial<InfoLocal> | undefined);
       const nextCategorias = rawConfig['categorias'] as string[] | undefined;
 
       const mergedConfig: ConfigPayload = {

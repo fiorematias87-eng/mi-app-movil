@@ -22,6 +22,7 @@ import { useNegocio } from '../context/NegocioContext';
 import { syncPerfilNegocio } from '../services/tenant.service';
 import {
   saveShopConfigData,
+  getShopConfigData,
   crearProducto,
   actualizarProducto,
   eliminarProducto,
@@ -106,6 +107,7 @@ export default function AdminPanel({
   const [suscripcionCargando, setSuscripcionCargando] = useState(true);
   const [errorSuscripcion, setErrorSuscripcion] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
+  const [guardandoCuentasTransferencia, setGuardandoCuentasTransferencia] = useState(false);
   const [imageCacheVersion, setImageCacheVersion] = useState(0);
   const [esAdmin, setEsAdmin] = useState(false);
   const [cargando, setCargando] = useState(true);
@@ -230,6 +232,35 @@ export default function AdminPanel({
       activo = false;
     };
   }, []);
+
+  useEffect(() => {
+    let activo = true;
+
+    const cargarCuentasTransferencia = async () => {
+      if (!negocioId) return;
+
+      try {
+        const configData = await getShopConfigData(negocioId);
+
+        if (!activo || !configData?.infoLocal) return;
+
+        setInfoLocal((prev) => ({
+          ...(prev ?? {}),
+          cbuCvu: configData.infoLocal?.cbuCvu ?? prev?.cbuCvu ?? '',
+          alias: configData.infoLocal?.alias ?? prev?.alias ?? '',
+          titularCuenta: configData.infoLocal?.titularCuenta ?? prev?.titularCuenta ?? '',
+        }));
+      } catch (error) {
+        console.error('Error cargando cuentas de transferencia desde Supabase:', error);
+      }
+    };
+
+    void cargarCuentasTransferencia();
+
+    return () => {
+      activo = false;
+    };
+  }, [negocioId, setInfoLocal]);
 
   const textoBusqueda = busquedaAdmin.trim().toLowerCase();
 
@@ -395,6 +426,33 @@ export default function AdminPanel({
   const handleInfoLocalChange = (campo: keyof InfoLocal, valor: string | number) => {
     const actualizada = { ...(infoLocal ?? {}), [campo]: valor };
     setInfoLocal(actualizada);
+  };
+
+  const handleGuardarCuentasTransferencia = async () => {
+    if (!negocioId) {
+      alert('Cargando datos del negocio... Por favor reintenta en un momento.');
+      return;
+    }
+
+    const siguienteInfoLocal: Partial<InfoLocal> = {
+      ...(infoLocal ?? {}),
+      cbuCvu: String(infoLocalValues.cbuCvu ?? '').trim(),
+      alias: String(infoLocalValues.alias ?? '').trim(),
+      titularCuenta: String(infoLocalValues.titularCuenta ?? '').trim(),
+    };
+
+    setGuardandoCuentasTransferencia(true);
+
+    try {
+      await saveShopConfigData({ infoLocal: siguienteInfoLocal, categorias, productos }, negocioId);
+      setInfoLocal(siguienteInfoLocal);
+      alert('Cuentas actualizadas con éxito');
+    } catch (error) {
+      console.error('Error guardando cuentas de transferencia en Supabase:', error);
+      alert('No se pudo guardar las cuentas de transferencia. Revisa la conexión e intenta nuevamente.');
+    } finally {
+      setGuardandoCuentasTransferencia(false);
+    }
   };
 
   const handleProductoImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -689,6 +747,22 @@ export default function AdminPanel({
               className="w-full bg-neutral-900 border border-neutral-700 rounded-xl py-2.5 px-3 text-xs text-white"
               disabled={suscripcionActiva === false}
             />
+            <input
+              type="text"
+              placeholder="Nombre del Titular / A nombre de quién se transfiere"
+              value={infoLocalValues.titularCuenta ?? ''}
+              onChange={(e) => void handleInfoLocalChange('titularCuenta', e.target.value)}
+              className="w-full bg-neutral-900 border border-neutral-700 rounded-xl py-2.5 px-3 text-xs text-white"
+              disabled={suscripcionActiva === false}
+            />
+            <button
+              type="button"
+              onClick={() => void handleGuardarCuentasTransferencia()}
+              disabled={suscripcionActiva === false || guardandoCuentasTransferencia}
+              className="w-full bg-amber-500 text-neutral-950 font-black py-2 rounded-xl text-xs uppercase tracking-wider transition-transform duration-100 ease-in-out active:scale-95 active:opacity-90 hover:bg-amber-400 disabled:opacity-60"
+            >
+              {guardandoCuentasTransferencia ? 'Guardando...' : 'Guardar Cuentas de Transferencia'}
+            </button>
           </div>
         )}
       </div>
