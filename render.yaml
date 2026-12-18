@@ -1,0 +1,13 @@
+services:
+    - type: web
+    name: app-cliente-nuevo
+    env: node
+    buildCommand: npm install && npm run build
+    startCommand: npm run preview
+    envVars:
+            - key: VITE_SUPABASE_URL
+        sync: false
+            - key: VITE_SUPABASE_ANON_KEY
+        sync: false
+            - key: VITE_BASE_DOMAIN
+        sync: false
